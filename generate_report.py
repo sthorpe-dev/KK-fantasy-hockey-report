@@ -78,6 +78,26 @@ BENCH_IR_SLOTS = {7, 8, 9, 12, 13, 16, 17}
 # ==========================================
 # 2. HELPER FUNCTIONS
 # ==========================================
+for side in ["home", "away"]:
+            if side in matchup and "cumulativeScore" in matchup[side]:
+                team_id = matchup[side]["teamId"]
+                score_by_stat = matchup[side]["cumulativeScore"].get("scoreByStat", {}) or {}
+                team_scores = {
+                    str(stat_id): safe_float(stat_info.get("score", 0))
+                    for stat_id, stat_info in score_by_stat.items()
+                    if str(stat_id) in active_stat_ids and isinstance(stat_info, dict)
+                }
+                if team_scores:
+                    weekly_stats[period][team_id] = team_scores
+
+    total_teams = len(teams)
+    completed_weeks = [
+        p for p, t_data in weekly_stats.items()
+        if len(t_data) == total_teams
+        and all(len(s) > 0 for s in t_data.values())
+        and any(safe_float(val) != 0 for s in t_data.values() for val in s.values())
+    ]
+
 def is_goalie_stat(cat_name):
     """Strictly identifies goalie stats to prevent skater-stat contamination."""
     cat = cat_name.lower().strip()
