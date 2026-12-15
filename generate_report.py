@@ -78,25 +78,26 @@ BENCH_IR_SLOTS = {7, 8, 9, 12, 13, 16, 17}
 # ==========================================
 # 2. HELPER FUNCTIONS
 # ==========================================
-for side in ["home", "away"]:
-            if side in matchup and "cumulativeScore" in matchup[side]:
-                team_id = matchup[side]["teamId"]
-                score_by_stat = matchup[side]["cumulativeScore"].get("scoreByStat", {}) or {}
-                team_scores = {
-                    str(stat_id): safe_float(stat_info.get("score", 0))
-                    for stat_id, stat_info in score_by_stat.items()
-                    if str(stat_id) in active_stat_ids and isinstance(stat_info, dict)
-                }
-                if team_scores:
-                    weekly_stats[period][team_id] = team_scores
-
-    total_teams = len(teams)
-    completed_weeks = [
-        p for p, t_data in weekly_stats.items()
-        if len(t_data) == total_teams
-        and all(len(s) > 0 for s in t_data.values())
-        and any(safe_float(val) != 0 for s in t_data.values() for val in s.values())
-    ]
+# 2. HELPER FUNCTIONS
+def safe_float(val, default=0.0):
+    """Safely converts ESPN API stat scores (which can be None, '', '--', or 'MM:SS') to float."""
+    if val is None:
+        return default
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip()
+    if not s or s in ("--", "-", "N/A", "null", "None"):
+        return default
+    if ":" in s:
+        parts = s.split(":")
+        try:
+            return float(parts[0]) * 60.0 + float(parts[1])
+        except ValueError:
+            return default
+    try:
+        return float(s)
+    except ValueError:
+        return default
 
 def is_goalie_stat(cat_name):
     """Strictly identifies goalie stats to prevent skater-stat contamination."""
@@ -413,10 +414,22 @@ def run_league_analysis():
         for side in ["home", "away"]:
             if side in matchup and "cumulativeScore" in matchup[side]:
                 team_id = matchup[side]["teamId"]
-                score_by_stat = matchup[side]["cumulativeScore"].get("scoreByStat", {})
-                team_scores = {str(stat_id): stat_info.get("score", 0) for stat_id, stat_info in score_by_stat.items() if str(stat_id) in active_stat_ids}
+                score_by_stat = (matchup[side]["cumulativeScore"] or {}).get("scoreByStat", {}) or {}
+                team_scores = {
+                    str(stat_id): safe_float(stat_info.get("score", 0))
+                    for stat_id, stat_info in score_by_stat.items()
+                    if str(stat_id) in active_stat_ids and isinstance(stat_info, dict)
+                }
                 if team_scores:
                     weekly_stats[period][team_id] = team_scores
+
+    total_teams = len(teams)
+    completed_weeks = [
+        p for p, t_data in weekly_stats.items()
+        if len(t_data) == total_teams
+        and all(len(s) > 0 for s in t_data.values())
+        and any(safe_float(val) != 0 for s in t_data.values() for val in s.values())
+    ]
 
     total_teams = len(teams)
     completed_weeks = [
